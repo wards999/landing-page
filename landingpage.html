@@ -1,0 +1,2017 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Home</title>
+<style>
+  /* The look, changeable in edit mode (see applyLook). */
+  :root {
+    --bg1: #020024; --bg2: #090979; --bg3: #00d4ff;
+    --name-font: "Segoe UI Semibold"; --name-size: 16pt; --name-color: #333333; --name-weight: normal;
+    --tile-bg: #e5e5e5; --tile-radius: 5px; --tile-edge: #1c87c9;
+  }
+  body {
+    /* A column, so Look can float the sites to the middle and the clock to the bottom.
+       (It also keeps the logos' top margin inside the page, so there's no needless scrollbar.) */
+    display: flex; flex-direction: column;
+    margin: 0;
+    min-height: 100vh;
+    font-family: "Segoe UI", sans-serif;
+    background: var(--bg2);
+    background: linear-gradient(90deg, var(--bg1) 0%, var(--bg2) 35%, var(--bg3) 100%);
+    background-attachment: fixed;
+  }
+  #sites {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    column-gap: 20px; /* rows are spaced by the tiles' bottom margin, so row breaks add no space */
+    width: 100%; box-sizing: border-box; max-width: 1500px;
+    margin: 60px auto 10px;
+    padding: 0 20px;
+  }
+  #sites > .tile { margin-bottom: 20px; }
+  /* Look: Box width "All the same". Every box is as wide as the widest logo needs;
+     a logo wider than that shrinks to fit rather than stretching its box. */
+  body.same-width #sites > .tile { width: var(--tile-w); }
+  body.same-width #sites > .tile > img { max-width: 100%; object-fit: contain; }
+  /* Starts a new row (Look: Most sites in a row). */
+  .rowBreak { flex-basis: 100%; height: 0; }
+  .tile {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 10px;
+    border: 2px solid var(--tile-edge);
+    border-radius: var(--tile-radius);
+    background: var(--tile-bg);
+    color: #000;
+    text-decoration: none;
+    font-size: 16pt;
+  }
+  .tile > span {
+    font-family: var(--name-font), "Segoe UI", sans-serif;
+    font-size: var(--name-size);
+    color: var(--name-color);
+    font-weight: var(--name-weight);
+  }
+  .tile img { display: block; }
+  /* Boxes in a row are as tall as the tallest one: centre the logo in the
+     spare space so every name sits along the bottom of its box. */
+  .tile > img, .tile > .letter {
+    margin: auto 0;
+    /* Logo corners follow the box's, a little tighter since the logo sits inside it. */
+    border-radius: max(var(--tile-radius) - 10px, var(--tile-radius) * 0.6);
+  }
+  .letter {
+    display: flex; align-items: center; justify-content: center;
+    background: #1c87c9; color: #fff;
+  }
+  .resize {
+    display: none;
+    position: absolute; right: -2px; bottom: -2px;
+    width: max(18px, calc(var(--tile-radius) + 8px)); height: max(18px, calc(var(--tile-radius) + 8px));
+    background: linear-gradient(135deg, transparent 50%, #1c87c9 50%);
+    border-bottom-right-radius: var(--tile-radius); /* follows the box's corners */
+    cursor: nwse-resize;
+    touch-action: none;
+  }
+  body.editing .resize { display: block; }
+  body.editing .tile { cursor: grab; touch-action: none; user-select: none; }
+  .tile.placeholder { opacity: 0.35; border-style: dashed; border-color: #fff; }
+  /* Hover effect, chosen in Look. Only outside edit mode, so dragging stays instant. */
+  body:not(.editing) .tile { transition: transform .15s ease, box-shadow .15s ease, opacity .15s ease; }
+  body:not(.editing).hover-lift .tile:hover { transform: translateY(-4px); box-shadow: 0 8px 18px rgba(0,0,0,.35); }
+  body:not(.editing).hover-grow .tile:hover { transform: scale(1.04); }
+  body:not(.editing).hover-glow .tile:hover { box-shadow: 0 0 16px 4px rgba(255,255,255,.65); }
+  body:not(.editing).hover-spotlight #sites:has(.tile:hover) .tile:not(:hover) { opacity: .6; }
+  @media (prefers-reduced-motion: reduce) { body:not(.editing) .tile { transition: none; } }
+  .tile.ghost {
+    position: fixed; left: 0; top: 0; margin: 0;
+    box-sizing: border-box;
+    pointer-events: none;
+    z-index: 10;
+    cursor: grabbing;
+    border-color: #fff;
+    box-shadow: 0 10px 28px rgba(0,0,0,0.5);
+  }
+  .tile.ghost .remove, .tile.ghost .resize { display: none; }
+  body.dragging-tile, body.dragging-tile * { cursor: grabbing !important; }
+  .remove {
+    display: none;
+    position: absolute; top: -12px; right: -12px;
+    width: 30px; height: 30px;
+    border: none; border-radius: 50%;
+    background: #c62828; color: #fff; font-size: 16pt; line-height: 1;
+    cursor: pointer;
+  }
+  body.editing .remove { display: block; }
+
+  .clock { color: #fff; font-size: 16pt; text-align: center; margin: 4px 0; }
+
+  /* Look: where the sites and clock sit. The spacers above and below share any spare height:
+     only the bottom one grows for "From the top", both for "Centred". */
+  body::before, body::after { content: ""; }
+  body::before { order: -10; }
+  body::after { order: 5; flex-grow: 1; }
+  body.sites-centred::before { flex-grow: 1; }
+  body.editing::before, body.editing::after { flex-grow: 0; } /* while editing, the panel follows straight on */
+  body.sites-centred #sites { margin-top: 30px; }
+  #sites { order: 0; }
+  #clock { order: 1; }
+  body.clock-above #clock { order: -5; margin-top: 30px; }
+  body.clock-above #sites { margin-top: 20px; }
+  body.clock-bottom #clock { order: 10; padding: 10px 0 16px; }
+  body.clock-hidden #clock { display: none; }
+  #toolbar, #hint, #editPanel { order: 20; }
+
+  #toolbar { margin: 0; } /* only holds the corner Edit link, which is pinned in place */
+  /* ---- Background photo (Look: My photo / Picture of the day) ---- */
+  #bgPhoto {
+    display: none; position: fixed; inset: 0; z-index: -1;
+    background: #000 center / cover no-repeat;
+  }
+  body.bg-photo #bgPhoto { display: block; }
+  #bgPhoto::after { content: ""; position: absolute; inset: 0; }
+  body.photo-dark #bgPhoto::after { background: rgba(0,0,0,.35); }
+  body.photo-blur #bgPhoto { filter: blur(10px); transform: scale(1.06); } /* scaled so the blurred edges stay off screen */
+  body.photo-blur #bgPhoto::after { background: rgba(0,0,0,.2); }
+  #photoCredit {
+    display: none; position: fixed; left: 14px; bottom: 12px; z-index: 5; max-width: 45vw;
+    color: #fff; font-size: 9pt; opacity: .6; text-decoration: none;
+    text-shadow: 0 0 3px rgba(0,0,0,.8);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #photoCredit:hover { opacity: 1; text-decoration: underline; }
+  body.bg-potd #photoCredit { display: block; }
+  body.bg-photo .clock, body.bg-photo #hint { text-shadow: 0 1px 3px rgba(0,0,0,.9), 0 0 12px rgba(0,0,0,.6); }
+
+  /* ---- Frosted glass boxes, and edges coloured from each logo ---- */
+  body.glass-tiles #sites > .tile {
+    background: rgba(255,255,255,.18);
+    -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4);
+  }
+  body.edge-logo #sites > .tile { border-color: var(--logo-edge, #1c87c9); }
+  body.tiles-logo #sites > .tile { background: var(--logo-tint, #e5e5e5); }
+  #weather:empty, #sky:empty { display: none; }
+  #weather, #sky { font-size: 13pt; opacity: .9; }
+  #sky svg { width: 1.15em; height: 1.15em; vertical-align: -0.2em; margin-right: 5px; }
+
+  /* Shown instead of the sites when there are none yet */
+  #welcome { display: none; text-align: center; color: #fff; font-size: 14pt; margin: 40px 0 10px; }
+  #welcome p { margin: 0 0 14px; text-shadow: 0 1px 3px rgba(0,0,0,.5); }
+  body.no-sites:not(.editing) #welcome { display: block; }
+
+  /* ---- Edit area: one clean card ---- */
+  button.action {
+    font: inherit; font-size: 10.5pt; font-weight: 500;
+    padding: 7px 16px; margin: 0;
+    border: 1px solid #d5dae0; border-radius: 8px;
+    background: #fff; color: #1f2933; cursor: pointer;
+    transition: background .15s, border-color .15s, box-shadow .15s;
+  }
+  button.action:hover { background: #f3f5f8; border-color: #c3cad2; }
+  button.action:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(28,135,201,.35); }
+  button.action.primary, #doneBtn { background: #1c87c9; border-color: #1c87c9; color: #fff; }
+  button.action.primary:hover, #doneBtn:hover { background: #1673ad; border-color: #1673ad; }
+
+  /* "Edit sites" is a faint link in the corner; while editing, Done in the panel takes over. */
+  #toolbar { margin: 0; }
+  #editBtn {
+    position: fixed; right: 16px; bottom: 12px; z-index: 5;
+    margin: 0; padding: 4px 8px;
+    background: none; border: none; box-shadow: none;
+    color: #fff; font-size: 10pt; font-weight: normal; opacity: 0.55;
+    text-shadow: 0 0 3px rgba(0,0,0,0.6);
+    transition: opacity 0.2s;
+  }
+  #editBtn:hover, #editBtn:focus-visible { background: none; opacity: 1; text-decoration: underline; }
+  body.editing #editBtn { display: none; }
+
+  #editPanel {
+    display: none; width: calc(100% - 32px); max-width: 560px; margin: 0 auto 48px;
+    box-sizing: border-box; padding: 14px 18px 18px;
+    background: #fff; color: #1f2933;
+    border-radius: 16px; box-shadow: 0 18px 50px rgba(0,0,0,.35);
+    backdrop-filter: blur(12px);
+    font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif; font-size: 10.5pt;
+  }
+  body.editing #editPanel { display: block; }
+
+  /* Tabs: a segmented switch, with Done on the right */
+  .tabs { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+  .tabs .seg { display: flex; flex: 1; gap: 2px; padding: 3px; background: #eceff3; border-radius: 10px; }
+  .tab {
+    flex: 1; font: inherit; font-weight: 500; cursor: pointer;
+    padding: 7px 10px; border: none; border-radius: 8px;
+    background: none; color: #52606d; white-space: nowrap;
+    transition: background .15s, color .15s;
+  }
+  .tab:hover { color: #1f2933; }
+  .tab.active { background: #fff; color: #1f2933; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+  #doneBtn { padding: 8px 20px; border-radius: 10px; }
+  .tab .dot { display: none; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: #f08c00; vertical-align: middle; }
+  .tab .dot.shown { display: inline-block; }
+
+  #addForm, #lookForm, #backupTab { display: none; }
+  #editPanel[data-tab="sites"] #addForm, #editPanel[data-tab="look"] #lookForm,
+  #editPanel[data-tab="backup"] #backupTab { display: block; }
+
+  /* Section headings and rows */
+  .group {
+    margin: 18px 0 2px; padding-top: 14px; border-top: 1px solid #e4e7eb;
+    font-size: 8.5pt; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #7b8794;
+  }
+  .group:first-child { margin-top: 0; padding-top: 0; border-top: none; }
+  #lookForm .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 10px; }
+  #lookForm .what { width: 100%; font-size: 9.5pt; color: #52606d; }
+  #lookForm label { display: flex; align-items: center; gap: 6px; font-size: 9.5pt; color: #52606d; }
+  .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
+  /* Choice buttons: soft pills; the chosen one is tinted blue */
+  .boxChips, .fontChips, .swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .rowChip, .hoverChip, .cornerChip, .fontChip, .edgeChip.text, .colourChip.text {
+    font: inherit; font-size: 9.5pt; color: #323f4b;
+    padding: 6px 12px; min-width: 34px;
+    background: #f4f6f8; border: 1px solid #dce1e7; border-radius: 8px; cursor: pointer;
+    transition: background .15s, border-color .15s, transform .15s ease, box-shadow .15s ease;
+  }
+  .rowChip:hover, .hoverChip:hover, .cornerChip:hover, .fontChip:hover, .edgeChip.text:hover, .colourChip.text:hover { background: #e8ecf0; border-color: #c3cad2; }
+  .rowChip.chosen, .hoverChip.chosen, .cornerChip.chosen, .fontChip.chosen, .edgeChip.text.chosen, .colourChip.text.chosen {
+    background: #e2effa; border-color: #1c87c9; color: #0b5e94;
+  }
+  .fontChip { font-size: 11.5pt; padding: 5px 12px; }
+  .cornerChip { background: #fff; border: 1px solid #c9d0d8; }
+  .cornerChip.chosen { background: #e2effa; }
+  /* Each hover button shows its own effect when you point at it. */
+  .hoverChip.fx-lift:hover { transform: translateY(-3px); box-shadow: 0 5px 10px rgba(0,0,0,.2); }
+  .hoverChip.fx-grow:hover { transform: scale(1.08); }
+  .hoverChip.fx-glow:hover { box-shadow: 0 0 10px 3px rgba(28,135,201,.45); }
+  .hoverChip.fx-spotlight:hover { background: #fff7d1; }
+
+  /* Colour swatches: round, with a ring round the chosen one */
+  .colourChip, .edgeChip {
+    width: 28px; height: 28px; padding: 0; box-sizing: border-box;
+    border: 1px solid rgba(0,0,0,.18); border-radius: 50%; cursor: pointer;
+    transition: transform .15s ease;
+  }
+  .edgeChip { border-width: 4px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.2); }
+  .edgeChip.text { width: auto; height: auto; border-radius: 8px; border: 1px dashed #aab4be; box-shadow: none; }
+  .colourChip.text { width: auto; height: auto; padding: 6px 12px; border: 1px solid #dce1e7; border-radius: 8px; }
+  .colourChip:not(.text):hover, .edgeChip:not(.text):hover { transform: scale(1.1); }
+  .colourChip:not(.text).chosen, .edgeChip:not(.text).chosen { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #1c87c9; }
+  .swatch {
+    width: 92px; height: 50px; padding: 0;
+    border: none; border-radius: 10px; cursor: pointer;
+    display: flex; align-items: flex-end; justify-content: center;
+    font: inherit; font-size: 8pt; color: #fff; text-shadow: 0 0 3px #000;
+    box-shadow: inset 0 0 0 1px rgba(0,0,0,.15);
+    transition: transform .15s ease;
+  }
+  .swatch span { padding-bottom: 3px; }
+  .swatch:hover { transform: translateY(-2px); }
+  .swatch.chosen { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #1c87c9; }
+  #customBg { margin-top: 10px; font-size: 9.5pt; }
+  .note { font-size: 9pt; color: #7b8794; }
+  #weatherTown { flex: 1; width: auto; }
+  #weatherStatus { margin-top: 8px; }
+  #weatherMatches:empty { display: none; }
+  /* Show only the controls for the chosen background and weather setting */
+  #lookForm:not([data-bg="colours"]) #bgColours,
+  #lookForm:not([data-bg="photo"]) #photoControls,
+  #lookForm[data-bg="colours"] #photoEffectRow,
+  #lookForm:not([data-weather="on"]) #weatherSetup,
+  #lookForm:not([data-weather="on"]) #unitChips { display: none; }
+  .colourChip.glassChip {
+    background: linear-gradient(135deg, rgba(255,255,255,.9), rgba(180,200,220,.5)) !important;
+    border: 1px dashed #8a97a5;
+  }
+  #customBg summary { cursor: pointer; color: #1c6fa8; }
+
+  input[type=color] {
+    width: 34px; height: 28px; padding: 2px; box-sizing: border-box;
+    border: 1px solid #d5dae0; border-radius: 6px; background: #fff; cursor: pointer;
+  }
+  #editPanel select {
+    font: inherit; padding: 5px 8px; border: 1px solid #d5dae0; border-radius: 8px; background: #fff;
+  }
+
+  /* Sites tab */
+  #formTitle { display: block; font-size: 12pt; font-weight: 600; margin-bottom: 2px; }
+  #addForm label { display: block; margin: 12px 0 4px; font-size: 9.5pt; font-weight: 500; color: #52606d; }
+  #addForm input[type=text], #pickerQuery, #weatherTown {
+    width: 100%; box-sizing: border-box; font: inherit; font-size: 11pt;
+    padding: 8px 10px; border: 1px solid #d5dae0; border-radius: 8px; background: #fff;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  #addForm input[type=text]:focus, #pickerQuery:focus, #weatherTown:focus {
+    outline: none; border-color: #1c87c9; box-shadow: 0 0 0 3px rgba(28,135,201,.25);
+  }
+  #addForm input[type=file] { font: inherit; font-size: 9.5pt; color: #52606d; }
+  #addForm input[type=file]::file-selector-button {
+    font: inherit; margin-right: 10px; padding: 6px 12px; cursor: pointer;
+    border: 1px solid #d5dae0; border-radius: 8px; background: #fff; color: #1f2933;
+  }
+  #addForm input[type=file]::file-selector-button:hover { background: #f3f5f8; }
+  #addForm .tip { font-size: 9pt; color: #7b8794; margin-top: 6px; }
+  #error { color: #c62828; min-height: 1.2em; margin-top: 8px; }
+  #preview {
+    display: none;
+    height: 80px; max-width: 100%;
+    margin: 4px 0 8px; padding: 6px; box-sizing: content-box;
+    background: #fff; border: 1px solid #e4e7eb; border-radius: 10px;
+  }
+  #preview.shown { display: block; }
+  #preview.removing { opacity: 0.3; }
+  #findBtn { margin: 10px 0 0; }
+  #addForm #cancelBtn, #addForm #clearPicRow { display: none; }
+  #addForm.changing #cancelBtn { display: inline-block; }
+  #addForm.changing #resetBtn { display: none; }
+  #addForm.changing.has-pic #clearPicRow { display: block; }
+  #clearPicRow { font-weight: normal !important; }
+  #resetBtn { margin-right: auto; color: #8a1c1c; }
+
+  /* Export / Import tab */
+  #backupTab p { margin: 0 0 10px; color: #3e4c59; line-height: 1.45; }
+  #backupTab .buttons { justify-content: flex-start; margin-top: 14px; }
+  #unsaved {
+    display: none;
+    margin: 0 0 14px; padding: 10px 12px;
+    background: #fff6e0; border: 1px solid #f5d08a; border-radius: 10px; color: #7a4b00;
+  }
+  #unsaved.shown { display: block; }
+
+  #hint { display: none; color: rgba(255,255,255,.85); text-align: center; font-size: 10.5pt; margin: 20px 0 14px; }
+  body.editing #hint { display: block; }
+
+  /* Logo picker */
+  #picker {
+    display: none;
+    position: fixed; inset: 0; z-index: 20;
+    background: rgba(10,14,20,0.55); backdrop-filter: blur(3px);
+    align-items: center; justify-content: center;
+  }
+  #picker.open { display: flex; }
+  #picker .panel {
+    width: min(900px, 92vw); max-height: 86vh;
+    display: flex; flex-direction: column;
+    background: #fff; border-radius: 16px; box-shadow: 0 18px 50px rgba(0,0,0,.4);
+    padding: 18px; box-sizing: border-box;
+    font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif; font-size: 10.5pt; color: #1f2933;
+  }
+  .pickerHead { display: flex; gap: 8px; align-items: center; }
+  #pickerQuery { flex: 1; }
+  #pickerClose {
+    border: none; background: none; font-size: 22pt; line-height: 1;
+    cursor: pointer; color: #7b8794; padding: 0 6px; border-radius: 8px;
+  }
+  #pickerClose:hover { background: #f1f3f6; color: #1f2933; }
+  #pickerStatus { margin: 12px 0 6px; color: #52606d; min-height: 1.2em; }
+  #pickerResults {
+    overflow-y: auto;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 12px; padding: 4px;
+  }
+  .result {
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    padding: 10px; background: #fff;
+    border: 1px solid #e4e7eb; border-radius: 12px;
+    font: inherit; font-size: 8.5pt; color: #7b8794;
+    cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .15s;
+  }
+  .result:hover, .result:focus { border-color: #1c87c9; box-shadow: 0 4px 14px rgba(0,0,0,.1); transform: translateY(-2px); outline: none; }
+  .result img { height: 100px; max-width: 100%; object-fit: contain; }
+  .result span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pickerFoot { margin-top: 14px; font-size: 9.5pt; color: #52606d; }
+  .pickerFoot a { color: #1c6fa8; }
+  .tile.selected { border-color: #fff; outline: 3px solid #ffd54f; }
+</style>
+</head>
+<body>
+
+<div id="bgPhoto"></div>
+<a id="photoCredit" target="_blank" rel="noopener"></a>
+
+<div id="sites"></div>
+
+<div id="welcome">
+  <p>No sites yet.</p>
+  <button class="action primary" type="button" id="welcomeBtn">Add your first site</button>
+</div>
+
+<div id="clock">
+  <p class="clock" id="date"></p>
+  <p class="clock" id="time"></p>
+  <p class="clock" id="weather"></p>
+  <p class="clock" id="sky"></p>
+</div>
+
+<div id="toolbar">
+  <button class="action" id="editBtn">Edit sites</button>
+</div>
+
+<p id="hint">Click a site to change it &middot; drag a site to move it &middot; drag any corner to resize all the logos</p>
+
+<div id="editPanel" data-tab="sites">
+<div class="tabs">
+  <div class="seg">
+    <button type="button" class="tab active" data-tab="sites">Sites</button>
+    <button type="button" class="tab" data-tab="look">Look</button>
+    <button type="button" class="tab" data-tab="backup">Export / Import<span class="dot" id="unsavedDot" title="Changes not exported yet"></span></button>
+  </div>
+  <button type="button" class="action" id="doneBtn">Done</button>
+</div>
+
+<div id="backupTab">
+  <div id="unsaved">Some changes aren't in the page file yet. Export to save them into it.</div>
+  <p><b>Export</b> saves a new copy of this page with all your sites, logos and look built in. Put it in place of this page; that one file is all you need to copy to another PC.</p>
+  <p><b>Import</b> loads the sites, logos and look from a page you exported earlier.</p>
+  <div class="buttons">
+    <button class="action primary" type="button" id="exportBtn">Export</button>
+    <button class="action" type="button" id="importBtn">Import</button>
+    <input type="file" id="importFile" accept=".html,.htm" hidden>
+  </div>
+</div>
+
+<form id="addForm" autocomplete="off">
+  <strong id="formTitle">Add a site</strong>
+  <label for="name">Name</label>
+  <input type="text" id="name" placeholder="e.g. Amazon">
+  <label for="url">Web address</label>
+  <input type="text" id="url" placeholder="e.g. www.amazon.co.uk">
+  <label for="image" id="imageLabel">Logo picture (optional)</label>
+  <img id="preview" alt="">
+  <input type="file" id="image" accept="image/*">
+  <button class="action" type="button" id="findBtn">Find a logo&hellip;</button>
+  <div class="tip">You can also paste a copied picture here with <b>Ctrl+V</b>.</div>
+  <label id="clearPicRow"><input type="checkbox" id="clearPic"> Remove the current picture</label>
+  <div id="error"></div>
+  <div class="buttons">
+    <button class="action" type="button" id="resetBtn">Undo all changes</button>
+    <button class="action" type="button" id="cancelBtn">Cancel</button>
+    <button class="action primary" type="submit" id="submitBtn">Add</button>
+  </div>
+</form>
+
+<form id="lookForm" autocomplete="off" onsubmit="return false">
+  <div class="group">Page</div>
+  <div class="row">
+    <span class="what">Background</span>
+    <div class="boxChips" id="bgModeChips"></div>
+  </div>
+  <div id="bgColours">
+    <div class="row"><div class="swatches" id="bgThemes"></div></div>
+    <details id="customBg">
+      <summary>Custom colours&hellip;</summary>
+      <div class="row">
+        <label>Left <input type="color" id="lookBg1"></label>
+        <label>Middle <input type="color" id="lookBg2"></label>
+        <label>Right <input type="color" id="lookBg3"></label>
+      </div>
+    </details>
+  </div>
+  <div class="row" id="photoControls">
+    <button class="action" type="button" id="photoBtn">Choose a photo&hellip;</button>
+    <input type="file" id="photoFile" accept="image/*" hidden>
+    <span class="note" id="photoNote"></span>
+  </div>
+  <div class="row" id="photoEffectRow">
+    <span class="what">Photo</span>
+    <div class="boxChips" id="photoEffectChips"></div>
+  </div>
+  <div class="row">
+    <span class="what">Sites</span>
+    <div class="boxChips" id="placeChips"></div>
+  </div>
+
+  <div class="group">Clock &amp; weather</div>
+  <div class="row">
+    <span class="what">Clock</span>
+    <div class="boxChips" id="clockChips"></div>
+  </div>
+  <div class="row">
+    <div class="boxChips" id="timeChips"></div>
+    <label><input type="checkbox" id="lookSeconds"> Seconds</label>
+    <label><input type="checkbox" id="lookShowDate"> Date</label>
+  </div>
+  <div class="row">
+    <span class="what">Weather</span>
+    <div class="boxChips" id="weatherChips"></div>
+    <div class="boxChips" id="unitChips"></div>
+  </div>
+  <div id="weatherSetup">
+    <div class="row">
+      <input type="text" id="weatherTown" placeholder="Your town or postcode, e.g. York or SW1A 1AA">
+      <button class="action" type="button" id="weatherFind">Find</button>
+    </div>
+    <div class="row boxChips" id="weatherMatches"></div>
+    <div class="row">
+      <label><input type="checkbox" id="lookSun"> Sunrise &amp; sunset</label>
+      <label><input type="checkbox" id="lookMoon"> Moon phase</label>
+    </div>
+    <div class="note" id="weatherStatus"></div>
+  </div>
+
+  <div class="group">Boxes</div>
+  <div class="row">
+    <span class="what">Corners</span>
+    <div class="boxChips" id="cornerChips"></div>
+  </div>
+  <div class="row">
+    <span class="what">Colour</span>
+    <div class="boxChips" id="boxColours"></div>
+    <label title="Any colour you like">Other <input type="color" id="lookTileBg"></label>
+  </div>
+  <div class="row">
+    <span class="what">Edge</span>
+    <div class="boxChips" id="edgeColours"></div>
+    <label title="Any colour you like">Other <input type="color" id="lookTileEdge"></label>
+  </div>
+  <div class="row">
+    <span class="what">Width</span>
+    <div class="boxChips" id="widthChips"></div>
+  </div>
+  <div class="row">
+    <span class="what">Most in a row</span>
+    <div class="boxChips" id="rowChips"></div>
+  </div>
+  <div class="row">
+    <span class="what">When pointing at one</span>
+    <div class="boxChips" id="hoverChips"></div>
+  </div>
+
+  <div class="group">Site names</div>
+  <div class="row">
+    <div class="fontChips" id="fontChips"></div>
+  </div>
+  <div class="row">
+    <label>Size <select id="lookSize">
+      <option value="10">10</option><option value="12">12</option><option value="14">14</option>
+      <option value="16">16</option><option value="18">18</option><option value="20">20</option>
+      <option value="24">24</option><option value="28">28</option>
+    </select></label>
+    <label>Colour <input type="color" id="lookColor"></label>
+    <label><input type="checkbox" id="lookBold"> Bold</label>
+  </div>
+  <div class="buttons"><button class="action" type="button" id="lookReset">Reset look</button></div>
+</form>
+</div>
+
+<div id="picker">
+  <div class="panel">
+    <div class="pickerHead">
+      <input type="text" id="pickerQuery" placeholder="Search for a logo">
+      <button class="action primary" type="button" id="pickerSearch">Search</button>
+      <button type="button" id="pickerClose" title="Close">&times;</button>
+    </div>
+    <div id="pickerStatus"></div>
+    <div id="pickerResults"></div>
+    <div class="pickerFoot">
+      Not here? <a id="pickerGoogle" href="#" target="_blank" rel="noopener">Search Google Images instead</a>:
+      right-click a logo there, choose <b>Copy image</b>, then come back and press <b>Ctrl+V</b>.
+    </div>
+  </div>
+</div>
+
+<!-- The sites built into this page, logos included (as text), so this one file is all
+     that's needed. "Save a copy of this page" writes a new copy with this block updated. -->
+<script type="application/json" id="savedSites">
+[]
+</script>
+
+<script type="application/json" id="savedLook">
+{}
+</script>
+
+<script>
+  var DEFAULT_SIZE = 120, MIN_SIZE = 50, MAX_SIZE = 320;
+  function readJson(text, fallback) {
+    if (fallback === undefined) fallback = {};
+    try { var v = JSON.parse(text); return v == null ? fallback : v; } catch (e) { return fallback; }
+  }
+
+  // ---- Checking sites before they're used ----
+  // Sites can come from a file (Import), the browser's storage or the page itself, which
+  // may have been edited by hand. Only keep what this page could have made itself:
+  // plain web links, and logos that are built-in pictures. Anything else is dropped.
+  function isWebLink(text) {
+    try { return /^https?:$/.test(new URL(text).protocol); } catch (e) { return false; }
+  }
+  function cleanSite(s) {
+    if (!s || typeof s.name !== "string" || !s.name.trim() || typeof s.url !== "string" || !isWebLink(s.url)) return null;
+    var clean = { name: s.name.trim().slice(0, 100), url: s.url };
+    if (typeof s.img === "string" && /^data:image\//.test(s.img)) clean.img = s.img;
+    else if (typeof s.img === "string" && s.img.indexOf(":") < 0) clean.img = s.img; // an old logo file name: see useBuiltInLogo
+    if (typeof s.file === "string") clean.file = s.file;
+    if (typeof s.size === "number" && s.size >= MIN_SIZE && s.size <= MAX_SIZE) clean.size = Math.round(s.size);
+    return clean;
+  }
+  function cleanSites(list) {
+    if (!Array.isArray(list)) return [];
+    return list.map(cleanSite).filter(Boolean);
+  }
+
+  // If the built-in sites were ever damaged (say, by editing the file by hand),
+  // start empty rather than stopping: the Edit link still works to add sites back.
+  var BUILT_IN_SITES = cleanSites(readJson(document.getElementById("savedSites").textContent, []));
+  var PAGE_FILE = decodeURIComponent(location.pathname.split("/").pop()) || "landingpage2.html";
+  var STORE_KEY = "landingpage.sites";
+
+  // Changes made in this browser win over the sites built into the page.
+  function loadSites() {
+    try {
+      var saved = JSON.parse(localStorage.getItem(STORE_KEY));
+      if (Array.isArray(saved)) return cleanSites(saved).map(useBuiltInLogo).map(dropUnknownLogo);
+    } catch (e) {}
+    return copyDefaults();
+  }
+
+  // Earlier versions of this page pointed at logo files next to it (e.g. "bank.jpg").
+  // Use the built-in copy of that logo instead, so no other files are needed.
+  function useBuiltInLogo(s) {
+    if (s.img && s.img.indexOf(":") < 0) {
+      var b = BUILT_IN_SITES.filter(function (x) { return x.file === s.img; })[0];
+      if (b) s.img = b.img;
+    }
+    return s;
+  }
+
+  // A logo file name with no built-in copy can't be shown: use the letter instead.
+  function dropUnknownLogo(s) {
+    if (s.img && s.img.indexOf("data:") !== 0) delete s.img;
+    return s;
+  }
+
+  // Fresh copies, so changing or resizing a site never alters the built-in ones.
+  function copyDefaults() {
+    return BUILT_IN_SITES.map(function (s) { return Object.assign({}, s); });
+  }
+
+  function saveSites() {
+    setAllSizes(tileSize); // new and imported sites get the shared size too
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(sites));
+      updateUnsavedNote();
+      return true;
+    } catch (e) {
+      alert("Couldn't save: the browser's storage is full. Try a smaller logo picture.");
+      return false;
+    }
+  }
+
+  var sites = loadSites();
+  var editing = false;
+  var siteBeingChanged = null;
+
+  // All logos share one height, so every row lines up. It's stored on each site
+  // (as "size") so exported pages carry it. Older pages could have a different
+  // size per site: use the size most of them have.
+  function commonSize(list) {
+    var counts = {}, best = DEFAULT_SIZE, bestCount = 0;
+    list.forEach(function (s) {
+      var size = s.size || DEFAULT_SIZE;
+      counts[size] = (counts[size] || 0) + 1;
+      if (counts[size] > bestCount) { bestCount = counts[size]; best = size; }
+    });
+    return best;
+  }
+  function setAllSizes(size) {
+    sites.forEach(function (s) {
+      if (size === DEFAULT_SIZE) delete s.size; else s.size = size;
+    });
+  }
+  var tileSize = commonSize(sites);
+  setAllSizes(tileSize);
+
+  // Move a tile with the pointer. The tile itself slides into whichever slot
+  // is nearest the pointer, so you can see the new order before letting go.
+  function startTileDrag(tile, ev) {
+    var box = document.getElementById("sites");
+    var startX = ev.clientX, startY = ev.clientY, moved = false;
+    // Listen on the window: moving the tile within the page would otherwise lose the pointer.
+
+    var ghost = null, offX = 0, offY = 0;
+    var lastSwapped = null; // the tile we just moved past; ignored until the pointer leaves it
+
+    function move(e) {
+      if (!moved) {
+        if (Math.abs(e.clientX - startX) + Math.abs(e.clientY - startY) < 5) return;
+        moved = true;
+        // A copy of the tile follows the pointer; the real tile stays in the
+        // row as a faded placeholder showing where it will land.
+        var r = tile.getBoundingClientRect();
+        offX = startX - r.left; offY = startY - r.top;
+        ghost = tile.cloneNode(true);
+        ghost.classList.add("ghost");
+        ghost.style.width = r.width + "px";
+        ghost.style.height = r.height + "px";
+        document.body.appendChild(ghost);
+        document.body.classList.add("dragging-tile");
+        tile.classList.add("placeholder");
+      }
+      ghost.style.transform = "translate(" + (e.clientX - offX) + "px," + (e.clientY - offY) + "px)";
+
+      var over = document.elementFromPoint(e.clientX, e.clientY);
+      over = over && over.closest(".tile");
+      if (lastSwapped && over !== lastSwapped) lastSwapped = null;
+      if (!over || over === tile || over === lastSwapped || over.parentNode !== box) return;
+
+      // Step past the tile under the pointer, in whichever direction that is.
+      var tileIsBefore = tile.compareDocumentPosition(over) & Node.DOCUMENT_POSITION_FOLLOWING;
+      box.insertBefore(tile, tileIsBefore ? over.nextSibling : over);
+      placeRowBreaks();
+      lastSwapped = over;
+    }
+    function up() {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      if (ghost) ghost.remove();
+      document.body.classList.remove("dragging-tile");
+      tile.classList.remove("placeholder");
+      if (!moved) { openEditor(tile._site); return; } // a plain click: change this site
+      sites = Array.prototype.map.call(box.querySelectorAll(".tile"), function (t) { return t._site; });
+      saveSites();
+      render();
+    }
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  }
+
+  // Start a new row after every "Most sites in a row" sites (none for Auto).
+  // Also run while dragging, so the rows keep their size as tiles move.
+  function placeRowBreaks() {
+    var box = document.getElementById("sites");
+    box.querySelectorAll(".rowBreak").forEach(function (b) { b.remove(); });
+    var n = look.perRow;
+    if (!n) return;
+    var tiles = box.querySelectorAll(".tile");
+    for (var i = n; i < tiles.length; i += n) {
+      var br = document.createElement("div");
+      br.className = "rowBreak";
+      box.insertBefore(br, tiles[i]);
+    }
+  }
+
+  // For "All the same" box width: the width the widest logo needs at the current size.
+  // Very wide logos are capped (2.5 times as wide as tall) so one banner can't make every box huge.
+  function updateTileWidth() {
+    var widest = 1;
+    document.querySelectorAll("#sites > .tile > img").forEach(function (img) {
+      if (img.naturalWidth && img.naturalHeight) widest = Math.max(widest, img.naturalWidth / img.naturalHeight);
+    });
+    document.documentElement.style.setProperty("--tile-w", Math.round(tileSize * Math.min(widest, 2.5)) + "px");
+  }
+
+  // For Look > Edge "From logos": the main colour of a logo, worked out once per logo.
+  // Near-white, near-black and grey pixels are ignored; the strongest colour family wins.
+  var logoColours = new Map();
+  function logoColour(img) {
+    if (logoColours.has(img.src)) return logoColours.get(img.src);
+    var result = null;
+    try {
+      var n = 40, c = document.createElement("canvas");
+      c.width = c.height = n;
+      var g = c.getContext("2d", { willReadFrequently: true });
+      g.drawImage(img, 0, 0, n, n);
+      var px = g.getImageData(0, 0, n, n).data, bins = [], dark = [0, 0, 0, 0];
+      for (var i = 0; i < px.length; i += 4) {
+        var r = px[i], gr = px[i + 1], b = px[i + 2];
+        if (px[i + 3] < 200) continue;
+        var max = Math.max(r, gr, b), min = Math.min(r, gr, b), sat = max ? (max - min) / max : 0;
+        if (max < 140 && sat < 0.25) { dark[0] += r; dark[1] += gr; dark[2] += b; dark[3]++; }
+        if (sat < 0.3 || max < 50 || min > 225) continue;
+        var h;
+        if (max === r) h = ((gr - b) / (max - min) + 6) % 6; else if (max === gr) h = (b - r) / (max - min) + 2; else h = (r - gr) / (max - min) + 4;
+        var k = Math.floor(h * 2) % 12;
+        bins[k] = bins[k] || [0, 0, 0, 0, 0];
+        bins[k][0] += r; bins[k][1] += gr; bins[k][2] += b; bins[k][3]++; bins[k][4] += sat;
+      }
+      var best = null;
+      bins.forEach(function (bin) { if (bin && (!best || bin[4] > best[4])) best = bin; });
+      var pick = best && best[3] >= 8 ? best : dark[3] >= 8 ? dark : null; // a mostly dark logo gets its dark colour
+      if (pick) result = [pick[0] / pick[3], pick[1] / pick[3], pick[2] / pick[3]];
+    } catch (e) {}
+    logoColours.set(img.src, result);
+    return result;
+  }
+  // Gives the box its logo's colour for the edge, and a pale tint of it for the box
+  // (mostly white, so names stay easy to read). Used by "From logos" in Colour and Edge.
+  function setLogoEdge(tile, img) {
+    var c = logoColour(img);
+    if (!c) return;
+    function rgb(mix) {
+      return "rgb(" + c.map(function (v) { return Math.round(v + (255 - v) * mix); }).join(",") + ")";
+    }
+    tile.style.setProperty("--logo-edge", rgb(0));
+    tile.style.setProperty("--logo-tint", rgb(0.8));
+  }
+
+  // Set a tile's picture (or letter) height; the width follows its shape.
+  function applySize(pic, size) {
+    pic.style.height = size + "px";
+    if (pic.className === "letter") {
+      pic.style.width = size + "px";
+      pic.style.fontSize = Math.round(size * 0.6) + "px";
+    }
+  }
+
+  function render() {
+    var box = document.getElementById("sites");
+    box.innerHTML = "";
+    document.body.classList.toggle("no-sites", sites.length === 0);
+    sites.forEach(function (site, i) {
+      var a = document.createElement("a");
+      a.className = "tile";
+      a.href = site.url;
+      a.title = (i < 10 ? "Press " + (i + 1) % 10 + "  \u00b7  " : "") + site.url; // 1-9, then 0 for the tenth
+      a.draggable = false;
+      if (editing && site === siteBeingChanged) a.classList.add("selected");
+
+      var pic;
+      if (site.img) {
+        pic = document.createElement("img");
+        pic.onload = function () { updateTileWidth(); setLogoEdge(a, pic); }; // its shape and colours are known once loaded
+        pic.src = site.img;
+        pic.alt = "";
+        pic.draggable = false;
+      } else {
+        pic = document.createElement("div");
+        pic.className = "letter";
+        pic.textContent = site.name.charAt(0).toUpperCase();
+      }
+      applySize(pic, tileSize);
+      a.appendChild(pic);
+
+      // --- Drag to reorder: grab anywhere on the tile; the others move out of the way as you go ---
+      a._site = site;
+      a.addEventListener("pointerdown", function (ev) {
+        if (!editing || ev.button !== 0) return;
+        if (ev.target.closest(".remove, .resize")) return;
+        ev.preventDefault();
+        startTileDrag(a, ev);
+      });
+
+      // --- Resize handle (bottom-right corner) ---
+      var grip = document.createElement("div");
+      grip.className = "resize";
+      grip.title = "Drag to resize all the logos";
+      grip.addEventListener("pointerdown", function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        grip.setPointerCapture(ev.pointerId);
+        var startX = ev.clientX, startY = ev.clientY;
+        var startSize = tileSize;
+        var ratio = pic.offsetWidth / pic.offsetHeight || 1;
+        var allPics = document.querySelectorAll(".tile > img, .tile > .letter");
+        function move(e) {
+          // Follow whichever way the pointer moved further, so a diagonal drag feels natural.
+          var dy = e.clientY - startY, dx = (e.clientX - startX) / ratio;
+          var d = Math.abs(dx) > Math.abs(dy) ? dx : dy;
+          tileSize = Math.round(Math.min(MAX_SIZE, Math.max(MIN_SIZE, startSize + d)));
+          allPics.forEach(function (p) { applySize(p, tileSize); });
+          updateTileWidth();
+        }
+        function up() {
+          grip.removeEventListener("pointermove", move);
+          grip.removeEventListener("pointerup", up);
+          grip.removeEventListener("pointercancel", up);
+          saveSites();
+        }
+        grip.addEventListener("pointermove", move);
+        grip.addEventListener("pointerup", up);
+        grip.addEventListener("pointercancel", up);
+      });
+      grip.addEventListener("click", function (ev) { ev.preventDefault(); ev.stopPropagation(); });
+      a.appendChild(grip);
+
+      var caption = document.createElement("span");
+      caption.textContent = site.name;
+      a.appendChild(caption);
+
+      var x = document.createElement("button");
+      x.className = "remove";
+      x.type = "button";
+      x.title = "Remove " + site.name;
+      x.textContent = "×";
+      x.onclick = function (ev) {
+        ev.preventDefault();
+        if (confirm("Remove " + site.name + "?")) {
+          if (site === siteBeingChanged) closeEditor();
+          sites.splice(i, 1);
+          saveSites();
+          render();
+        }
+      };
+      a.appendChild(x);
+
+      // In edit mode, clicking a tile shouldn't open the site.
+      a.addEventListener("click", function (ev) { if (editing) ev.preventDefault(); });
+
+      box.appendChild(a);
+    });
+    placeRowBreaks();
+    updateTileWidth();
+    updateUnsavedNote();
+  }
+
+  // Shrink an uploaded picture to 240px high so it fits in browser storage
+  // but still looks sharp when the tile is enlarged.
+  function readImage(file, done) {
+    var reader = new FileReader();
+    reader.onload = function () {
+      var img = new Image();
+      img.onload = function () {
+        var h = Math.min(240, img.height), w = Math.round(img.width * h / img.height);
+        var c = document.createElement("canvas");
+        c.width = w; c.height = h;
+        c.getContext("2d").drawImage(img, 0, 0, w, h);
+        done(c.toDataURL("image/png"));
+      };
+      img.onerror = function () { done(null); };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  document.getElementById("editBtn").onclick = function () {
+    editing = !editing;
+    if (!editing && siteBeingChanged) closeEditor();
+    document.body.classList.toggle("editing", editing);
+    this.textContent = editing ? "Done" : "Edit sites";
+    render();
+  };
+
+  document.getElementById("resetBtn").onclick = function () {
+    if (confirm("Undo all changes made in this browser, and go back to the sites and look saved in this page file?")) {
+      sites = copyDefaults();
+      tileSize = commonSize(sites);
+      look = withDefaults(BUILT_IN_LOOK);
+      applyLook();
+      saveLook();
+      saveSites();
+      render();
+    }
+  };
+
+  // The form either adds a new site or, after clicking a tile, changes that one.
+  var form = document.getElementById("addForm");
+
+  function openEditor(site) {
+    showTab("sites");
+    siteBeingChanged = site;
+    pickedLink = null;
+    form.reset();
+    document.getElementById("error").textContent = "";
+    document.getElementById("formTitle").textContent = "Change " + site.name;
+    document.getElementById("name").value = site.name;
+    document.getElementById("url").value = site.url;
+    document.getElementById("imageLabel").textContent = site.img ? "New logo picture (leave empty to keep the current one)" : "Logo picture (optional)";
+    document.getElementById("submitBtn").textContent = "Save";
+    form.classList.add("changing");
+    form.classList.toggle("has-pic", !!site.img);
+    updatePreview();
+    render();
+    form.scrollIntoView({ behavior: "smooth", block: "center" });
+    document.getElementById("name").focus({ preventScroll: true });
+  }
+
+  function closeEditor() {
+    siteBeingChanged = null;
+    pickedLink = null;
+    form.reset();
+    document.getElementById("error").textContent = "";
+    document.getElementById("formTitle").textContent = "Add a site";
+    document.getElementById("imageLabel").textContent = "Logo picture (optional)";
+    document.getElementById("submitBtn").textContent = "Add";
+    form.classList.remove("changing", "has-pic");
+    updatePreview();
+    render();
+  }
+
+  document.getElementById("cancelBtn").onclick = closeEditor;
+
+  // Show the picture the site will end up with: a newly chosen file,
+  // otherwise the site's current picture (faded if it's about to be removed).
+  var previewUrl = null;
+  var pickedLink = null; // a website icon chosen in the logo picker
+  function updatePreview() {
+    var preview = document.getElementById("preview");
+    var file = document.getElementById("image").files[0];
+    var clearPic = document.getElementById("clearPic").checked;
+    if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; }
+    var src = null;
+    if (file) src = previewUrl = URL.createObjectURL(file);
+    else if (pickedLink) src = pickedLink;
+    else if (siteBeingChanged && siteBeingChanged.img) src = siteBeingChanged.img;
+    if (src) preview.src = src; else preview.removeAttribute("src");
+    preview.classList.toggle("shown", !!src);
+    preview.classList.toggle("removing", !file && !pickedLink && clearPic);
+  }
+  document.getElementById("image").addEventListener("change", function () {
+    pickedLink = null; // a file chosen by hand replaces any picked icon
+    updatePreview();
+  });
+
+  // ---- Logo picker ----
+  // Shows logos from the site itself and from Wikimedia Commons (a free picture
+  // library); clicking one puts it in the form, ready to save with the site.
+  var picker = document.getElementById("picker");
+  var searchId = 0;
+
+  function siteHost() {
+    var url = document.getElementById("url").value.trim();
+    if (!url) return null;
+    if (!/^https?:\/\//i.test(url)) url = "https://" + url;
+    try { return new URL(url).hostname; } catch (e) { return null; }
+  }
+
+  document.getElementById("findBtn").onclick = function () {
+    var name = document.getElementById("name").value.trim();
+    if (!name && !siteHost()) {
+      document.getElementById("error").textContent = "Type the site's name or web address first, so we know what to look for.";
+      return;
+    }
+    document.getElementById("error").textContent = "";
+    document.getElementById("pickerQuery").value = name;
+    picker.classList.add("open");
+    runSearch();
+  };
+
+  function closePicker() { picker.classList.remove("open"); searchId++; }
+  document.getElementById("pickerClose").onclick = closePicker;
+  picker.addEventListener("click", function (ev) { if (ev.target === picker) closePicker(); });
+  document.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && picker.classList.contains("open")) closePicker(); });
+  document.getElementById("pickerSearch").onclick = runSearch;
+  document.getElementById("pickerQuery").addEventListener("keydown", function (ev) {
+    if (ev.key === "Enter") { ev.preventDefault(); runSearch(); }
+  });
+
+  function addResult(src, label, choose) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "result";
+    b.style.display = "none"; // shown once the picture has loaded
+    var img = document.createElement("img");
+    img.alt = "";
+    img.onload = function () {
+      if (img.naturalWidth < 48) { b.remove(); return; } // skip tiny placeholder icons
+      b.style.display = "";
+    };
+    img.onerror = function () { b.remove(); };
+    img.src = src;
+    var span = document.createElement("span");
+    span.textContent = label;
+    span.title = label;
+    b.appendChild(img);
+    b.appendChild(span);
+    b.onclick = choose;
+    document.getElementById("pickerResults").appendChild(b);
+  }
+
+  function runSearch() {
+    var id = ++searchId;
+    var query = document.getElementById("pickerQuery").value.trim();
+    var results = document.getElementById("pickerResults");
+    var status = document.getElementById("pickerStatus");
+    results.innerHTML = "";
+    status.textContent = "Searching…";
+    document.getElementById("pickerGoogle").href =
+      "https://www.google.com/search?tbm=isch&q=" + encodeURIComponent((query || siteHost() || "") + " logo");
+
+    // 1. The site's own icons (only if a web address has been typed)
+    var host = siteHost();
+    if (host) {
+      // icon.horse lets pages copy its icons, so this one is saved as a file too.
+      var iconUrl = "https://icon.horse/icon/" + encodeURIComponent(host);
+      addResult(iconUrl, "Website icon", function () { chooseCopy(iconUrl); });
+    }
+
+    // 2. Wikimedia Commons
+    if (!query) { status.textContent = ""; return; }
+    commonsSearch(query + " logo")
+      .then(function (found) { return found.length ? found : commonsSearch(query); })
+      .then(function (found) {
+        if (id !== searchId) return;
+        found.forEach(function (f) {
+          addResult(f.thumb, f.title, function () { chooseCopy(f.thumb); });
+        });
+        status.textContent = found.length || host ? "Click a logo to use it." : "No logos found. Try different words, or use the Google link below.";
+      })
+      .catch(function () {
+        if (id === searchId) status.textContent = "Couldn't reach the picture library. Check the internet connection, or use the Google link below.";
+      });
+  }
+
+  function commonsSearch(text) {
+    var words = text.toLowerCase().split(/\s+/).filter(function (w) { return w.length > 2 && w !== "logo"; });
+    var url = "https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*" +
+      "&generator=search&gsrnamespace=6&gsrlimit=30" +
+      "&gsrsearch=" + encodeURIComponent(text + " filetype:bitmap|drawing") +
+      "&prop=imageinfo&iiprop=url|mime&iiurlheight=240";
+    return fetch(url).then(function (r) { return r.json(); }).then(function (j) {
+      var pages = j.query ? Object.keys(j.query.pages).map(function (k) { return j.query.pages[k]; }) : [];
+      pages.sort(function (a, b) { return a.index - b.index; });
+      return pages.filter(function (p) {
+        // Keep pictures named as a logo of what was searched for; the library also holds lots of photos.
+        var title = p.title.toLowerCase();
+        return p.imageinfo && p.imageinfo[0].thumburl && /^image\//.test(p.imageinfo[0].mime) &&
+          /logo|wordmark|emblem|icon|brand/.test(title) && title.length <= 80 &&
+          (!words.length || words.some(function (w) { return title.indexOf(w) >= 0; }));
+      }).map(function (p) {
+        return { title: p.title.replace(/^File:/, "").replace(/\.[a-z]+$/i, ""), thumb: p.imageinfo[0].thumburl };
+      });
+    });
+  }
+
+  // Copy the chosen picture into the form, so it's saved with the site like a chosen file.
+  function chooseCopy(src) {
+    var status = document.getElementById("pickerStatus");
+    status.textContent = "Getting the picture…";
+    fetch(src).then(function (r) { return r.blob(); }).then(function (blob) {
+      var dt = new DataTransfer();
+      dt.items.add(new File([blob], "logo", { type: blob.type || "image/png" }));
+      pickedLink = null;
+      document.getElementById("image").files = dt.files;
+      updatePreview();
+      closePicker();
+    }).catch(function () {
+      status.textContent = "Couldn't get that picture. Try another one.";
+    });
+  }
+
+
+  // Ctrl+V with a copied picture puts it in the picture box.
+  document.addEventListener("paste", function (ev) {
+    if (!editing || !ev.clipboardData) return;
+    var file = Array.prototype.find.call(ev.clipboardData.files, function (f) { return f.type.indexOf("image/") === 0; });
+    if (!file) return; // plain text: let it paste into the box as normal
+    ev.preventDefault();
+    var dt = new DataTransfer();
+    dt.items.add(new File([file], file.name || "pasted.png", { type: file.type }));
+    var input = document.getElementById("image");
+    input.files = dt.files;
+    pickedLink = null;
+    updatePreview();
+    form.scrollIntoView({ behavior: "smooth", block: "center" });
+  });
+  document.getElementById("clearPic").addEventListener("change", updatePreview);
+
+  // ---- Saving a copy of this page with everything built in ----
+  // The sites (and their logos, as text) live in the <script id="savedSites">
+  // block, so the page is one self-contained file that can be copied anywhere.
+  // Changes are kept in the browser until a new copy of the page is saved.
+
+  function sameAsPageFile() {
+    // Every logo shares one size, so compare that one size rather than each site's.
+    function plain(list) {
+      return JSON.stringify([commonSize(list), list.map(function (s) { return [s.name, s.url, s.img || null]; })]);
+    }
+    return plain(sites) === plain(BUILT_IN_SITES) && JSON.stringify(look) === JSON.stringify(BUILT_IN_LOOK);
+  }
+
+  function updateUnsavedNote() {
+    var unsaved = !sameAsPageFile();
+    document.getElementById("unsaved").classList.toggle("shown", unsaved);
+    document.getElementById("unsavedDot").classList.toggle("shown", unsaved);
+  }
+
+  function blobToDataUrl(blob) {
+    return new Promise(function (resolve, reject) {
+      var fr = new FileReader();
+      fr.onload = function () { resolve(fr.result); };
+      fr.onerror = function () { reject(fr.error); };
+      fr.readAsDataURL(blob);
+    });
+  }
+
+  // Logos that are still links (or files next to the page) are turned into text
+  // where the browser allows, so the copy doesn't depend on anything else.
+  async function embedAllLogos() {
+    var notEmbedded = [];
+    for (var i = 0; i < sites.length; i++) {
+      var s = sites[i];
+      if (!s.img || s.img.indexOf("data:") === 0) continue;
+      try {
+        var r = await fetch(s.img);
+        if (!r.ok) throw new Error(r.status);
+        s.img = await blobToDataUrl(await r.blob());
+      } catch (e) {
+        notEmbedded.push(s.name);
+      }
+    }
+    saveSites();
+    return notEmbedded;
+  }
+
+  async function savePageCopy() {
+    var notEmbedded = await embedAllLogos();
+
+    // Start from the page as it is, then put it back to how it looks when first opened.
+    var doc = document.documentElement.cloneNode(true);
+    doc.querySelector("#savedSites").textContent =
+      "\n" + JSON.stringify(sites, null, 1).replace(/</g, "\\u003c") + "\n";
+    doc.querySelector("#savedLook").textContent = "\n" + JSON.stringify(look).replace(/</g, "\\u003c") + "\n";
+    doc.removeAttribute("style"); // the look is applied from savedLook when the page opens
+    ["#sites", "#pickerResults"].forEach(function (sel) { doc.querySelector(sel).innerHTML = ""; });
+    ["#date", "#time", "#error", "#pickerStatus"].forEach(function (sel) { doc.querySelector(sel).textContent = ""; });
+    doc.querySelector("body").removeAttribute("class");
+    doc.querySelector("#picker").removeAttribute("class");
+    doc.querySelector("#addForm").removeAttribute("class");
+    doc.querySelector("#unsaved").removeAttribute("class");
+    doc.querySelector("#unsavedDot").className = "dot";
+    var bgPhoto = doc.querySelector("#bgPhoto");
+    bgPhoto.removeAttribute("style");
+    var credit = doc.querySelector("#photoCredit");
+    credit.textContent = "";
+    credit.removeAttribute("href");
+    credit.removeAttribute("title");
+    doc.querySelector("#weather").textContent = "";
+    doc.querySelector("#sky").textContent = "";
+    ["#weatherMatches", "#weatherStatus", "#photoNote"].forEach(function (sel) { doc.querySelector(sel).textContent = ""; });
+    doc.querySelector("#date").removeAttribute("style");
+    var preview = doc.querySelector("#preview");
+    preview.removeAttribute("src");
+    preview.removeAttribute("class");
+    doc.querySelectorAll(".ghost").forEach(function (g) { g.remove(); });
+    // Labels that change while editing go back to how they read when the page first opens.
+    doc.querySelector("#editBtn").textContent = "Edit sites";
+    doc.querySelector("#formTitle").textContent = "Add a site";
+    doc.querySelector("#imageLabel").textContent = "Logo picture (optional)";
+    doc.querySelector("#submitBtn").textContent = "Add";
+
+    var html = "<!DOCTYPE html>\n" + doc.outerHTML;
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+    a.download = PAGE_FILE;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 10000);
+
+    var msg = "Exported: a new copy of this page with all your sites and logos built in is in your Downloads folder as “" +
+      PAGE_FILE + "”.\n\nMove it into this page's folder, replacing the old one. That one file is all you need to copy to another PC.";
+    if (notEmbedded.length) {
+      msg += "\n\nThese logos couldn't be built in and will need choosing again on another PC: " + notEmbedded.join(", ") + ".";
+    }
+    alert(msg);
+  }
+
+  document.getElementById("exportBtn").onclick = savePageCopy;
+  document.getElementById("doneBtn").onclick = function () { document.getElementById("editBtn").click(); };
+
+  // ---- Import: load the sites from a page exported earlier ----
+  document.getElementById("importBtn").onclick = function () {
+    var input = document.getElementById("importFile");
+    input.value = "";
+    input.click();
+  };
+
+  document.getElementById("importFile").addEventListener("change", function () {
+    var file = this.files[0];
+    if (!file) return;
+    file.text().then(function (text) {
+      var imported = null, importedLook = null;
+      try {
+        var importedDoc = new DOMParser().parseFromString(text, "text/html");
+        imported = cleanSites(JSON.parse(importedDoc.getElementById("savedSites").textContent));
+        var lookBlock = importedDoc.getElementById("savedLook");
+        if (lookBlock) importedLook = withDefaults(readJson(lookBlock.textContent));
+      } catch (e) {}
+      var valid = imported && imported.length > 0;
+      if (!valid) {
+        alert("“" + file.name + "” isn't a page exported from here, so there's nothing to import.\n\nChoose a landingpage2.html made with Export.");
+        return;
+      }
+      if (!confirm("Replace your " + sites.length + " sites with the " + imported.length + " sites in “" + file.name + "”?")) return;
+      if (siteBeingChanged) closeEditor();
+      var before = sites;
+      var sizeBefore = tileSize;
+      sites = imported.map(useBuiltInLogo).map(dropUnknownLogo);
+      tileSize = commonSize(sites);
+      if (!saveSites()) { sites = before; tileSize = sizeBefore; return; }
+      if (importedLook) { look = importedLook; applyLook(); saveLook(); } // older exports have no look: keep the current one
+      render();
+    });
+  });
+
+  form.onsubmit = function (ev) {
+    ev.preventDefault();
+    var err = document.getElementById("error");
+    var name = document.getElementById("name").value.trim();
+    var url = document.getElementById("url").value.trim();
+    var file = document.getElementById("image").files[0];
+    var clearPic = document.getElementById("clearPic").checked;
+
+    if (!name) { err.textContent = "Please enter a name."; return; }
+    if (!url)  { err.textContent = "Please enter a web address."; return; }
+    if (!/^https?:\/\//i.test(url)) url = "https://" + url;
+    try { new URL(url); } catch (e) { err.textContent = "That web address doesn't look right."; return; }
+    err.textContent = "";
+
+    function finish(newImg) {
+      var site = siteBeingChanged;
+      if (site) {
+        var before = { name: site.name, url: site.url, img: site.img };
+        site.name = name;
+        site.url = url;
+        if (newImg) site.img = newImg;
+        else if (clearPic) site.img = null;
+        if (!saveSites()) { Object.assign(site, before); return; }
+        closeEditor();
+      } else {
+        sites.push({ name: name, url: url, img: newImg });
+        if (!saveSites()) { sites.pop(); return; }
+        form.reset();
+        pickedLink = null;
+        updatePreview();
+        render();
+      }
+    }
+    if (!file) { finish(pickedLink); return; }
+    readImage(file, function (data) {
+      if (!data) { err.textContent = "Couldn't read that picture."; return; }
+      finish(data);
+    });
+  };
+
+  // Clock
+  var DAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+  var MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+  function pad(n) { return ("0" + n).slice(-2); }
+  function clock() {
+    var d = new Date();
+    var dateEl = document.getElementById("date");
+    dateEl.style.display = look.showDate ? "" : "none";
+    dateEl.textContent = DAYS[d.getDay()] + " " + d.getDate() + " " + MONTHS[d.getMonth()] + " " + d.getFullYear();
+    var h = d.getHours(), t;
+    if (look.clock24) t = pad(h) + ":" + pad(d.getMinutes());
+    else t = (h % 12 || 12) + ":" + pad(d.getMinutes());
+    if (look.seconds) t += ":" + pad(d.getSeconds());
+    if (!look.clock24) t += h < 12 ? " am" : " pm";
+    document.getElementById("time").textContent = t;
+  }
+
+  // ---- Look: background colours and the site-name font ----
+  // Kept in the browser like the sites, and built into the page by Export
+  // (in the <script id="savedLook"> block).
+  var LOOK_KEY = "landingpage.look";
+  // Fonts that come with Windows.
+  var FONTS = ["Segoe UI", "Segoe UI Semibold", "Arial", "Calibri", "Cambria", "Candara", "Comic Sans MS",
+    "Consolas", "Courier New", "Georgia", "Tahoma", "Times New Roman", "Trebuchet MS", "Verdana"];
+  var DEFAULT_LOOK = { bg1: "#020024", bg2: "#090979", bg3: "#00d4ff", font: "Segoe UI Semibold", size: 16, color: "#333333", bold: false, tileBg: "#e5e5e5", corners: 5, tileEdge: "#1c87c9", hover: "lift", perRow: 0, sameWidth: false, place: "top", clock: "under",
+    clock24: true, seconds: true, showDate: true, weatherOn: false, weather: null, units: "c", showSun: false, showMoon: false,
+    bgMode: "colours", photo: "", photoEffect: "dark" }; // perRow 0 = as many as fit
+  // Like the sites, only accept look settings the Look tab itself could have made.
+  function withDefaults(l) {
+    var clean = Object.assign({}, DEFAULT_LOOK);
+    if (!l || typeof l !== "object") return clean;
+    function colour(v) { return typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v); }
+    ["bg1", "bg2", "bg3", "color"].forEach(function (k) { if (colour(l[k])) clean[k] = l[k]; });
+    if (colour(l.tileBg) || l.tileBg === "glass" || l.tileBg === "logo") clean.tileBg = l.tileBg;
+    if (colour(l.tileEdge) || l.tileEdge === "none" || l.tileEdge === "logo") clean.tileEdge = l.tileEdge;
+    ["clock24", "seconds", "showDate", "weatherOn", "showSun", "showMoon"].forEach(function (k) { if (typeof l[k] === "boolean") clean[k] = l[k]; });
+    var w = l.weather;
+    if (w && typeof w.name === "string" && w.name.length <= 120 && typeof w.lat === "number" && typeof w.lon === "number" &&
+        Math.abs(w.lat) <= 90 && Math.abs(w.lon) <= 180) clean.weather = { name: w.name, lat: w.lat, lon: w.lon };
+    if (l.units === "c" || l.units === "f") clean.units = l.units;
+    if (["colours", "photo", "potd"].indexOf(l.bgMode) >= 0) clean.bgMode = l.bgMode;
+    if (typeof l.photo === "string" && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(l.photo) && l.photo.length < 4000000) clean.photo = l.photo;
+    if (["clear", "dark", "blur"].indexOf(l.photoEffect) >= 0) clean.photoEffect = l.photoEffect;
+    if (FONTS.indexOf(l.font) >= 0) clean.font = l.font;
+    if (typeof l.size === "number" && l.size >= 8 && l.size <= 40) clean.size = l.size;
+    if (typeof l.bold === "boolean") clean.bold = l.bold;
+    if (typeof l.corners === "number" && l.corners >= 0 && l.corners <= 40) clean.corners = l.corners;
+    if (["none", "lift", "grow", "glow", "spotlight"].indexOf(l.hover) >= 0) clean.hover = l.hover;
+    if (typeof l.sameWidth === "boolean") clean.sameWidth = l.sameWidth;
+    if (l.place === "top" || l.place === "centred") clean.place = l.place;
+    if (["above", "under", "bottom", "hidden"].indexOf(l.clock) >= 0) clean.clock = l.clock;
+    if (l.perRow === 0 || (l.perRow >= 2 && l.perRow <= 12 && l.perRow % 1 === 0)) clean.perRow = l.perRow;
+    return clean;
+  }
+  var BUILT_IN_LOOK = withDefaults(readJson(document.getElementById("savedLook").textContent));
+  var look = localStorage.getItem(LOOK_KEY) ? withDefaults(readJson(localStorage.getItem(LOOK_KEY))) : withDefaults(BUILT_IN_LOOK);
+
+  function applyLook() {
+    var root = document.documentElement.style;
+    root.setProperty("--bg1", look.bg1);
+    root.setProperty("--bg2", look.bg2);
+    root.setProperty("--bg3", look.bg3);
+    root.setProperty("--name-font", '"' + look.font + '"');
+    root.setProperty("--name-size", look.size + "pt");
+    root.setProperty("--name-color", look.color);
+    root.setProperty("--name-weight", look.bold ? "bold" : "normal");
+    root.setProperty("--tile-bg", look.tileBg.charAt(0) === "#" ? look.tileBg : look.tileBg === "glass" ? "transparent" : DEFAULT_LOOK.tileBg);
+    document.body.classList.toggle("glass-tiles", look.tileBg === "glass");
+    document.body.classList.toggle("tiles-logo", look.tileBg === "logo");
+    document.body.classList.toggle("edge-logo", look.tileEdge === "logo");
+    applyBackground();
+    scheduleClock();
+    refreshWeather();
+    scheduleWeather();
+    var lf = document.getElementById("lookForm");
+    lf.setAttribute("data-bg", look.bgMode);
+    lf.setAttribute("data-weather", look.weatherOn ? "on" : "off");
+    document.getElementById("lookSeconds").checked = look.seconds;
+    document.getElementById("lookShowDate").checked = look.showDate;
+    document.getElementById("lookSun").checked = look.showSun;
+    document.getElementById("lookMoon").checked = look.showMoon;
+    showSky();
+    document.querySelectorAll(".choice").forEach(function (b) {
+      b.classList.toggle("chosen", look[b._key] === b._value);
+    });
+    root.setProperty("--tile-radius", look.corners + "px");
+    root.setProperty("--tile-edge", look.tileEdge === "none" ? "transparent" : look.tileEdge === "logo" ? "#1c87c9" : look.tileEdge);
+    document.getElementById("lookTileEdge").value = look.tileEdge.charAt(0) === "#" ? look.tileEdge : DEFAULT_LOOK.tileEdge;
+    ["lift", "grow", "glow", "spotlight"].forEach(function (h) {
+      document.body.classList.toggle("hover-" + h, look.hover === h);
+    });
+    document.body.classList.toggle("same-width", look.sameWidth);
+    document.body.classList.toggle("sites-centred", look.place === "centred");
+    ["above", "bottom", "hidden"].forEach(function (c) {
+      document.body.classList.toggle("clock-" + c, look.clock === c);
+    });
+    document.querySelectorAll(".placeChip").forEach(function (b) {
+      b.classList.toggle("chosen", b._value === look.place);
+    });
+    document.querySelectorAll(".clockChip").forEach(function (b) {
+      b.classList.toggle("chosen", b._value === look.clock);
+    });
+    document.querySelectorAll(".widthChip").forEach(function (b) {
+      b.classList.toggle("chosen", b._same === look.sameWidth);
+    });
+    document.querySelectorAll(".rowChip:not(.widthChip):not(.choice)").forEach(function (b) {
+      b.classList.toggle("chosen", b._perRow === look.perRow);
+    });
+    placeRowBreaks();
+    document.querySelectorAll(".hoverChip").forEach(function (b) {
+      b.classList.toggle("chosen", b._hover === look.hover);
+    });
+    document.querySelectorAll(".edgeChip").forEach(function (b) {
+      b.classList.toggle("chosen", b._edge === look.tileEdge);
+    });
+    document.getElementById("lookTileBg").value = look.tileBg.charAt(0) === "#" ? look.tileBg : DEFAULT_LOOK.tileBg;
+    document.querySelectorAll(".cornerChip").forEach(function (b) {
+      b.classList.toggle("chosen", b._corners === look.corners);
+    });
+    document.querySelectorAll(".colourChip").forEach(function (b) {
+      b.classList.toggle("chosen", b._colour === look.tileBg);
+    });
+    document.getElementById("lookBg1").value = look.bg1;
+    document.getElementById("lookBg2").value = look.bg2;
+    document.getElementById("lookBg3").value = look.bg3;
+    document.querySelectorAll(".swatch").forEach(function (b) {
+      b.classList.toggle("chosen", b._colors.join() === [look.bg1, look.bg2, look.bg3].join());
+    });
+    document.querySelectorAll(".fontChip").forEach(function (b) {
+      b.classList.toggle("chosen", b._font === look.font);
+    });
+    document.getElementById("lookSize").value = String(look.size);
+    document.getElementById("lookColor").value = look.color;
+    document.getElementById("lookBold").checked = look.bold;
+  }
+
+  function saveLook() {
+    var ok = true;
+    try { localStorage.setItem(LOOK_KEY, JSON.stringify(look)); } catch (e) { ok = false; }
+    updateUnsavedNote();
+    return ok;
+  }
+
+  // Ready-made backgrounds, shown as clickable swatches. (Custom colours… has the three pickers.)
+  var THEMES = [
+    ["Ocean", "#020024", "#090979", "#00d4ff"],
+    ["Midnight", "#000000", "#0b1a33", "#1e3a66"],
+    ["Teal", "#002b36", "#00695c", "#4dd0c4"],
+    ["Forest", "#04210f", "#1d5e34", "#8fd18a"],
+    ["Sunset", "#2b0a3d", "#a8324a", "#f7a541"],
+    ["Berry", "#1a0526", "#5b1a6e", "#e05ca8"],
+    ["Slate", "#1b1f24", "#3d4651", "#9aa7b4"],
+    ["Warm grey", "#3b3735", "#6e6662", "#c9c1bb"]
+  ];
+  THEMES.forEach(function (t) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "swatch";
+    b.title = t[0];
+    b._colors = t.slice(1);
+    b.style.background = "linear-gradient(90deg, " + t[1] + " 0%, " + t[2] + " 35%, " + t[3] + " 100%)";
+    var label = document.createElement("span");
+    label.textContent = t[0];
+    b.appendChild(label);
+    b.onclick = function () {
+      look.bg1 = t[1]; look.bg2 = t[2]; look.bg3 = t[3];
+      applyLook();
+      saveLook();
+    };
+    document.getElementById("bgThemes").appendChild(b);
+  });
+
+  // Fonts that come with Windows, each button shown in its own font.
+  FONTS.forEach(function (f) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "fontChip";
+    b._font = f;
+    b.textContent = f;
+    b.style.fontFamily = '"' + f + '", sans-serif';
+    b.onclick = function () {
+      look.font = f;
+      applyLook();
+      saveLook();
+    };
+    document.getElementById("fontChips").appendChild(b);
+  });
+
+  // Box corners: each button is drawn with the corners it gives.
+  [["Square", 0], ["Slight", 5], ["Rounded", 12], ["Round", 22]].forEach(function (c) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "cornerChip";
+    b._corners = c[1];
+    b.textContent = c[0];
+    b.style.borderRadius = c[1] + "px";
+    b.onclick = function () { look.corners = c[1]; applyLook(); saveLook(); };
+    document.getElementById("cornerChips").appendChild(b);
+  });
+
+  // Box colours: light shades that keep logos and names easy to read.
+  [["From logos", "logo"], ["Light grey", "#e5e5e5"], ["White", "#ffffff"], ["Soft white", "#f4f4f4"], ["Cream", "#f5efe2"],
+   ["Pale blue", "#e3edf7"], ["Pale green", "#e4f1e4"], ["Pale pink", "#f6e6ea"], ["Lavender", "#ebe6f4"],
+   ["Frosted glass: see-through, blurring the background behind", "glass"]].forEach(function (c) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = c[1] === "glass" ? "colourChip glassChip" : c[1] === "logo" ? "colourChip text" : "colourChip";
+    b.title = c[1] === "logo" ? "Each box is a pale shade of its own logo's colour" : c[0];
+    b._colour = c[1];
+    if (c[1] === "logo") b.textContent = c[0]; else b.style.background = c[1];
+    b.onclick = function () { look.tileBg = c[1]; applyLook(); saveLook(); };
+    document.getElementById("boxColours").appendChild(b);
+  });
+
+  // Where the sites sit on the page, and where the clock goes.
+  function choiceButtons(boxId, className, key, choices) {
+    choices.forEach(function (c) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "rowChip choice " + className;
+      b.title = c[2];
+      b._key = key;
+      b._value = c[1];
+      b.textContent = c[0];
+      b.onclick = function () { look[key] = c[1]; applyLook(); saveLook(); };
+      document.getElementById(boxId).appendChild(b);
+    });
+  }
+  choiceButtons("placeChips", "placeChip", "place", [
+    ["From the top", "top", "The sites start near the top of the window"],
+    ["Centred", "centred", "The sites sit in the middle of the window"]]);
+  choiceButtons("clockChips", "clockChip", "clock", [
+    ["Above sites", "above", "The date and time sit above the sites"],
+    ["Under sites", "under", "The date and time sit just under the sites"],
+    ["Bottom of page", "bottom", "The date and time sit at the bottom of the window"],
+    ["Hidden", "hidden", "No date and time"]]);
+
+  // Box width: each box fits its logo, or all boxes share one width.
+  [["Fit each logo", false, "Each box is as wide as its logo"],
+   ["All the same", true, "Every box is the same width"]].forEach(function (c) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "rowChip widthChip";
+    b.title = c[2];
+    b._same = c[1];
+    b.textContent = c[0];
+    b.onclick = function () { look.sameWidth = c[1]; applyLook(); saveLook(); };
+    document.getElementById("widthChips").appendChild(b);
+  });
+
+  // Most sites in a row: Auto fits as many as the window allows.
+  [["Auto", 0], ["3", 3], ["4", 4], ["5", 5], ["6", 6], ["7", 7], ["8", 8]].forEach(function (c) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "rowChip";
+    b.title = c[1] ? "At most " + c[1] + " sites in each row" : "As many as fit across the window";
+    b._perRow = c[1];
+    b.textContent = c[0];
+    b.onclick = function () { look.perRow = c[1]; applyLook(); saveLook(); };
+    document.getElementById("rowChips").appendChild(b);
+  });
+
+  // What happens when the mouse is over a site. Each button shows its own effect when pointed at.
+  [["None", "none", "Nothing happens"], ["Lift", "lift", "The box rises slightly, with a soft shadow"],
+   ["Grow", "grow", "The box gets slightly bigger"], ["Glow", "glow", "A soft light around the box"],
+   ["Spotlight", "spotlight", "The other boxes fade a little"]].forEach(function (c) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "hoverChip fx-" + c[1];
+    b.title = c[2];
+    b._hover = c[1];
+    b.textContent = c[0];
+    b.onclick = function () { look.hover = c[1]; applyLook(); saveLook(); };
+    document.getElementById("hoverChips").appendChild(b);
+  });
+
+  // Box edges: none, or a coloured line. Each swatch shows its colour as a thick edge.
+  [["None", "none"], ["From logos", "logo"], ["Blue", "#1c87c9"], ["White", "#ffffff"], ["Light grey", "#c8c8c8"],
+   ["Dark grey", "#555555"], ["Black", "#000000"]].forEach(function (c) {
+    var b = document.createElement("button");
+    b.type = "button";
+    var isText = c[1] === "none" || c[1] === "logo";
+    b.className = isText ? "edgeChip text" : "edgeChip";
+    b.title = c[1] === "logo" ? "Each box's edge takes the main colour of its own logo" : c[0];
+    b._edge = c[1];
+    if (isText) b.textContent = c[0]; else b.style.borderColor = c[1];
+    b.onclick = function () { look.tileEdge = c[1]; applyLook(); saveLook(); };
+    document.getElementById("edgeColours").appendChild(b);
+  });
+
+  [["lookTileEdge", "tileEdge"], ["lookTileBg", "tileBg"], ["lookBg1", "bg1"], ["lookBg2", "bg2"], ["lookBg3", "bg3"],
+   ["lookSize", "size"], ["lookColor", "color"], ["lookBold", "bold"],
+   ["lookSeconds", "seconds"], ["lookShowDate", "showDate"],
+   ["lookSun", "showSun"], ["lookMoon", "showMoon"]].forEach(function (pair) {
+    var el = document.getElementById(pair[0]), key = pair[1];
+    function read() {
+      look[key] = el.type === "checkbox" ? el.checked : key === "size" ? Number(el.value) : el.value;
+      applyLook();
+    }
+    el.addEventListener("input", read);                                  // show it straight away
+    el.addEventListener("change", function () { read(); saveLook(); });  // keep it once chosen
+  });
+
+  document.getElementById("lookReset").onclick = function () {
+    // Everything goes back to the start, but your photo and weather town are kept
+    // (switched off) so they're one click away rather than chosen again from scratch.
+    var keep = { photo: look.photo, weather: look.weather };
+    look = withDefaults(keep);
+    applyLook();
+    saveLook();
+  };
+
+  // ---- Background: colours, your own photo, or Wikimedia's picture of the day ----
+  choiceButtons("bgModeChips", "bgModeChip", "bgMode", [
+    ["Colours", "colours", "A colour blend"],
+    ["My photo", "photo", "A photo of your own, built into the page"],
+    ["Picture of the day", "potd", "A new photo each day from Wikimedia Commons"]]);
+  choiceButtons("photoEffectChips", "photoEffectChip", "photoEffect", [
+    ["Clear", "clear", "The photo as it is"],
+    ["Darker", "dark", "Dimmed a little, so the sites stand out"],
+    ["Blurred", "blur", "Softly blurred, so the sites stand out"]]);
+
+  var POTD_KEY = "landingpage.potd";
+  var potdLoading = false;
+  function isWikimediaPicture(url) {
+    return typeof url === "string" && /^https:\/\/(upload|thumb)\.wikimedia\.org\/[^"'()\\\s]+$/.test(url);
+  }
+  function todayKey() {
+    var d = new Date();
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+  }
+  function showPhoto(url) {
+    document.getElementById("bgPhoto").style.backgroundImage = url ? 'url("' + url + '")' : "";
+  }
+
+  function applyBackground() {
+    var mode = look.bgMode;
+    if (mode === "photo" && !look.photo) mode = "colours"; // nothing chosen yet
+    document.body.classList.toggle("bg-photo", mode !== "colours");
+    document.body.classList.toggle("bg-potd", mode === "potd");
+    ["dark", "blur"].forEach(function (e) {
+      document.body.classList.toggle("photo-" + e, mode !== "colours" && look.photoEffect === e);
+    });
+    document.getElementById("photoNote").textContent = look.photo ? "Your photo is built into the page." : "No photo chosen yet.";
+    if (mode === "photo") showPhoto(look.photo);
+    else if (mode === "potd") loadPictureOfTheDay();
+    else showPhoto("");
+  }
+
+  // The picture of the day is looked up once a day and remembered, so opening the page stays quick.
+  function loadPictureOfTheDay() {
+    var saved = readJson(localStorage.getItem(POTD_KEY), {});
+    if (isWikimediaPicture(saved.url)) usePicture(saved); // show the last one straight away
+    if (saved.date === todayKey() || potdLoading) return;
+    potdLoading = true;
+    var d = new Date();
+    fetch("https://api.wikimedia.org/feed/v1/wikipedia/en/featured/" + d.getFullYear() + "/" + pad(d.getMonth() + 1) + "/" + pad(d.getDate()))
+      .then(function (r) { return r.json(); })
+      .then(function (feed) {
+        var image = feed && feed.image;
+        if (!image || typeof image.title !== "string") throw new Error("no picture today");
+        var about = image.description && typeof image.description.text === "string" ? image.description.text : "";
+        return fetch("https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&prop=imageinfo&iiprop=url&iiurlwidth=1920&titles=" +
+                     encodeURIComponent(image.title))
+          .then(function (r) { return r.json(); })
+          .then(function (j) {
+            var info = Object.values(j.query.pages)[0].imageinfo[0];
+            var pic = { date: todayKey(), url: info.thumburl, link: info.descriptionurl, about: about.slice(0, 200) };
+            if (!isWikimediaPicture(pic.url)) throw new Error("unexpected address");
+            try { localStorage.setItem(POTD_KEY, JSON.stringify(pic)); } catch (e) {}
+            if (look.bgMode === "potd") usePicture(pic);
+          });
+      })
+      .catch(function () {
+        if (!isWikimediaPicture(saved.url)) document.body.classList.remove("bg-photo", "bg-potd"); // fall back to the colours
+      })
+      .then(function () { potdLoading = false; });
+  }
+  function usePicture(pic) {
+    showPhoto(pic.url);
+    var credit = document.getElementById("photoCredit");
+    credit.textContent = "Picture of the day" + (pic.about ? ": " + pic.about : "");
+    credit.title = credit.textContent + " (Wikimedia Commons)";
+    if (typeof pic.link === "string" && /^https:\/\/commons\.wikimedia\.org\//.test(pic.link)) credit.href = pic.link;
+  }
+
+  // Your own photo: shrunk to screen size and built into the page like the logos.
+  document.getElementById("photoBtn").onclick = function () {
+    var input = document.getElementById("photoFile");
+    input.value = "";
+    input.click();
+  };
+  document.getElementById("photoFile").addEventListener("change", function () {
+    var file = this.files[0];
+    if (!file) return;
+    var note = document.getElementById("photoNote");
+    note.textContent = "Preparing the photo\u2026";
+    var img = new Image();
+    var url = URL.createObjectURL(file);
+    img.onload = function () {
+      URL.revokeObjectURL(url);
+      var scale = Math.min(1, 1920 / img.naturalWidth, 1200 / img.naturalHeight);
+      var c = document.createElement("canvas");
+      c.width = Math.round(img.naturalWidth * scale);
+      c.height = Math.round(img.naturalHeight * scale);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      var data = c.toDataURL("image/jpeg", 0.82);
+      if (data.length > 1500000) data = c.toDataURL("image/jpeg", 0.65); // keep the page file a sensible size
+      var before = { photo: look.photo, bgMode: look.bgMode };
+      look.photo = data;
+      look.bgMode = "photo";
+      if (!saveLook()) {
+        look.photo = before.photo; look.bgMode = before.bgMode;
+        alert("There isn't room to keep that photo in this browser. Try a smaller photo.");
+      }
+      applyLook();
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); note.textContent = "Couldn't read that picture."; };
+    img.src = url;
+  });
+
+  // ---- Clock options ----
+  choiceButtons("timeChips", "timeChip", "clock24", [
+    ["24-hour", true, "e.g. 14:30"], ["12-hour", false, "e.g. 2:30 pm"]]);
+
+  // ---- Weather, from Open-Meteo (free, no sign-up). Only the town's map position is sent. ----
+  choiceButtons("weatherChips", "weatherChip", "weatherOn", [
+    ["Off", false, "No weather"], ["On", true, "Show the weather under the clock"]]);
+  choiceButtons("unitChips", "unitChip", "units", [
+    ["\u00b0C", "c", "Celsius"], ["\u00b0F", "f", "Fahrenheit"]]);
+
+  var WEATHER_CODES = [
+    [[0], "Clear", "\u2600\ufe0f", "\ud83c\udf19"], [[1], "Mostly clear", "\ud83c\udf24\ufe0f", "\ud83c\udf19"],
+    [[2], "Partly cloudy", "\u26c5", "\u2601\ufe0f"], [[3], "Cloudy", "\u2601\ufe0f"],
+    [[45, 48], "Fog", "\ud83c\udf2b\ufe0f"], [[51, 53, 55, 56, 57], "Drizzle", "\ud83c\udf26\ufe0f", "\ud83c\udf27\ufe0f"],
+    [[61, 63, 65, 66, 67], "Rain", "\ud83c\udf27\ufe0f"], [[71, 73, 75, 77], "Snow", "\ud83c\udf28\ufe0f"],
+    [[80, 81, 82], "Showers", "\ud83c\udf26\ufe0f", "\ud83c\udf27\ufe0f"], [[85, 86], "Snow showers", "\ud83c\udf28\ufe0f"],
+    [[95, 96, 99], "Thunderstorms", "\u26c8\ufe0f"]];
+  function describeWeather(code, isDay) {
+    for (var i = 0; i < WEATHER_CODES.length; i++) {
+      var w = WEATHER_CODES[i];
+      if (w[0].indexOf(code) >= 0) return { text: w[1], icon: (!isDay && w[3]) || w[2] };
+    }
+    return { text: "", icon: "" };
+  }
+
+  var weatherShownFor = "", weatherTimer = null;
+  function refreshWeather(force) {
+    var el = document.getElementById("weather");
+    var status = document.getElementById("weatherStatus");
+    var w = look.weather;
+    status.textContent = !w ? "Type your town or postcode and press Find." : "Showing the weather for " + w.name + ".";
+    if (!look.weatherOn || !w) { el.textContent = ""; weatherShownFor = ""; sunTimes = null; showSky(); return; }
+    var key = w.lat + "," + w.lon + "," + look.units;
+    if (key === weatherShownFor && !force) return;
+    weatherShownFor = key;
+    lastWeatherFetch = Date.now();
+    fetch("https://api.open-meteo.com/v1/forecast?latitude=" + w.lat + "&longitude=" + w.lon +
+          "&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=auto&forecast_days=1" +
+          (look.units === "f" ? "&temperature_unit=fahrenheit" : ""))
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (key !== weatherShownFor) return; // the setting changed while this was on its way
+        var now = j.current, d = describeWeather(now.weather_code, now.is_day);
+        var deg = "\u00b0";
+        el.textContent = (d.icon ? d.icon + " " : "") + Math.round(now.temperature_2m) + deg + (look.units === "f" ? "F" : "C") +
+          (d.text ? " " + d.text : "") + " \u00b7 high " + Math.round(j.daily.temperature_2m_max[0]) + deg +
+          ", low " + Math.round(j.daily.temperature_2m_min[0]) + deg + " \u00b7 " + w.name;
+        var rise = j.daily.sunrise && j.daily.sunrise[0], set = j.daily.sunset && j.daily.sunset[0];
+        sunTimes = typeof rise === "string" && typeof set === "string" ? { rise: rise, set: set } : null;
+        showSky();
+      })
+      .catch(function () { if (key === weatherShownFor) { el.textContent = ""; weatherShownFor = ""; sunTimes = null; showSky(); } });
+  }
+
+  // ---- Sunrise, sunset (from the weather service, for your town) and the moon phase ----
+  var sunTimes = null;
+  // "2026-12-06T07:56" (already the town's local time) as 07:56 or 7:56 am, following the clock setting.
+  function clockTime(iso) {
+    var m = /T(\d{2}):(\d{2})/.exec(iso);
+    if (!m) return "";
+    var h = Number(m[1]);
+    return look.clock24 ? m[1] + ":" + m[2] : (h % 12 || 12) + ":" + m[2] + (h < 12 ? " am" : " pm");
+  }
+  // Worked out from the date alone: the moon goes round every 29.53 days, counted from a known new moon.
+  // Each phase as a line drawing to match the sun icons: an outlined moon with its lit part filled in
+  // (lit on the right while growing, on the left while shrinking, as seen from Britain).
+  var MOON = [
+    ["New moon", ""],
+    ["Waxing crescent", "M12 3A9 9 0 0 1 12 21A5 9 0 0 0 12 3Z"],
+    ["First quarter", "M12 3A9 9 0 0 1 12 21Z"],
+    ["Waxing gibbous", "M12 3A9 9 0 0 1 12 21A5 9 0 0 1 12 3Z"],
+    ["Full moon", "M12 3A9 9 0 0 1 12 21A9 9 0 0 1 12 3Z"],
+    ["Waning gibbous", "M12 3A9 9 0 0 0 12 21A5 9 0 0 0 12 3Z"],
+    ["Last quarter", "M12 3A9 9 0 0 0 12 21Z"],
+    ["Waning crescent", "M12 3A9 9 0 0 0 12 21A5 9 0 0 1 12 3Z"]];
+  function moonIcon(lit) {
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">' +
+      '<circle cx="12" cy="12" r="9"/>' + (lit ? '<path d="' + lit + '" fill="currentColor" stroke="none"/>' : "") + "</svg>";
+  }
+  function moonPhase(date) {
+    var month = 29.530588853;
+    var age = (((date - Date.UTC(2000, 0, 6, 18, 14)) / 86400000) % month + month) % month;
+    return MOON[Math.floor(age / month * 8 + 0.5) % 8];
+  }
+  // Simple line drawings in the clock's own colour: the sun on the horizon, with an arrow up or down.
+  var SUN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" ' +
+    'stroke-linejoin="round" aria-hidden="true"><path d="M17 18a5 5 0 0 0-10 0"/><path d="M4.2 10.2l1.4 1.4M1 18h2M21 18h2M18.4 11.6l1.4-1.4M23 22H1"/>';
+  var SUNRISE_ICON = SUN_ICON + '<path d="M12 9V2M8 6l4-4 4 4"/></svg>';
+  var SUNSET_ICON = SUN_ICON + '<path d="M12 2v7M16 5l-4 4-4-4"/></svg>';
+
+  function showSky() {
+    var sky = document.getElementById("sky");
+    sky.textContent = "";
+    function add(iconHtml, text) {
+      if (sky.childNodes.length) sky.appendChild(document.createTextNode("  \u00b7  "));
+      var part = document.createElement("span");
+      part.innerHTML = iconHtml; // fixed drawings written above, never anything from outside
+      part.appendChild(document.createTextNode(text));
+      sky.appendChild(part);
+    }
+    if (look.weatherOn && look.showSun && sunTimes) {
+      add(SUNRISE_ICON, "Sunrise " + clockTime(sunTimes.rise));
+      add(SUNSET_ICON, "Sunset " + clockTime(sunTimes.set));
+    }
+    if (look.weatherOn && look.showMoon) {
+      var moon = moonPhase(new Date());
+      add(moonIcon(moon[1]), moon[0]);
+    }
+  }
+  // ---- Doing nothing when there's nothing to do ----
+  // The clock wakes only when what it shows changes: every second with seconds shown, otherwise
+  // once a minute. The weather is checked every half hour. While the page can't be seen (another
+  // tab, or the window minimised) both stop completely, and catch up the moment it's back.
+  var WEATHER_EVERY = 30 * 60 * 1000;
+  var clockTimer = null, lastWeatherFetch = 0, lastDay = "";
+
+  function scheduleClock() {
+    clearTimeout(clockTimer);
+    clockTimer = null;
+    clock();
+    var today = todayKey();
+    if (lastDay && today !== lastDay) newDay();
+    lastDay = today;
+    if (document.hidden) return;
+    var now = new Date();
+    var wait = look.seconds ? 1000 - now.getMilliseconds()
+                            : 60000 - now.getSeconds() * 1000 - now.getMilliseconds();
+    clockTimer = setTimeout(scheduleClock, wait + 15); // just after the change, not just before
+  }
+
+  function scheduleWeather() {
+    clearTimeout(weatherTimer);
+    weatherTimer = null;
+    if (document.hidden || !look.weatherOn || !look.weather) return;
+    var due = lastWeatherFetch + WEATHER_EVERY - Date.now();
+    if (due <= 0) { refreshWeather(true); due = WEATHER_EVERY; }
+    weatherTimer = setTimeout(scheduleWeather, due);
+  }
+
+  // After midnight: a new picture of the day and moon phase (the weather brings the new sunrise and sunset).
+  function newDay() {
+    if (look.bgMode === "potd") loadPictureOfTheDay();
+    showSky();
+  }
+
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) {
+      clearTimeout(clockTimer); clockTimer = null;
+      clearTimeout(weatherTimer); weatherTimer = null;
+    } else {
+      scheduleClock();
+      scheduleWeather();
+    }
+  });
+
+  // Find where to show the weather for: a UK postcode (full, "SW1A 1AA", or just the first
+  // part, "SW1A") through postcodes.io, or a town (or another country's postcode) through
+  // Open-Meteo. Only a rounded map position is kept, not the postcode itself.
+  var UK_POSTCODE = /^([A-Z]{1,2}[0-9][A-Z0-9]?)(\s*[0-9][A-Z]{2})?$/i;
+
+  function findTown() {
+    var q = document.getElementById("weatherTown").value.trim();
+    var status = document.getElementById("weatherStatus");
+    var matches = document.getElementById("weatherMatches");
+    matches.innerHTML = "";
+    if (!q) { status.textContent = "Type your town or postcode first."; return; }
+    status.textContent = "Looking…";
+    var m = q.match(UK_POSTCODE);
+    var lookup = m ? findUkPostcode(m).then(function (found) { return found.length ? found : findPlace(q); }) : findPlace(q);
+    lookup.then(function (found) {
+      if (!found.length) { status.textContent = "Couldn't find “" + q + "”. Try a nearby larger town."; return; }
+      status.textContent = found.length > 1 ? "Which one?" : "";
+      found.forEach(function (p) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "rowChip";
+        b.textContent = p.label;
+        b.onclick = function () {
+          look.weather = { name: p.name.slice(0, 120), lat: Math.round(p.lat * 100) / 100, lon: Math.round(p.lon * 100) / 100 };
+          look.weatherOn = true;
+          matches.innerHTML = "";
+          document.getElementById("weatherTown").value = "";
+          applyLook();
+          saveLook();
+        };
+        matches.appendChild(b);
+      });
+      if (found.length === 1) matches.firstChild.click();
+    }).catch(function () { status.textContent = "Couldn't reach the weather service. Check the internet connection."; });
+  }
+
+  function findUkPostcode(m) {
+    var outward = m[1].toUpperCase(), full = m[2] ? outward + " " + m[2].trim().toUpperCase() : null;
+    var url = full ? "https://api.postcodes.io/postcodes/" + encodeURIComponent(full)
+                   : "https://api.postcodes.io/outcodes/" + encodeURIComponent(outward);
+    return fetch(url).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      var p = j && j.result;
+      if (!p || typeof p.latitude !== "number" || typeof p.longitude !== "number") return [];
+      var area = Array.isArray(p.admin_district) ? p.admin_district[0] : p.admin_district;
+      var name = (area ? area + " " : "") + outward;
+      return [{ name: name, label: name, lat: p.latitude, lon: p.longitude }];
+    }).catch(function () { return []; });
+  }
+
+  function findPlace(q) {
+    return fetch("https://geocoding-api.open-meteo.com/v1/search?count=6&language=en&format=json&name=" + encodeURIComponent(q))
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        return (j.results || []).filter(function (p) {
+          return typeof p.latitude === "number" && typeof p.longitude === "number";
+        }).map(function (p) {
+          return { name: String(p.name), label: [p.name, p.admin1, p.country].filter(Boolean).join(", "), lat: p.latitude, lon: p.longitude };
+        });
+      });
+  }
+  document.getElementById("weatherFind").onclick = findTown;
+  document.getElementById("weatherTown").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); findTown(); }
+  });
+
+  // ---- Tabs: Sites and Look ----
+  function showTab(name) {
+    document.getElementById("editPanel").setAttribute("data-tab", name);
+    document.querySelectorAll(".tab").forEach(function (t) {
+      t.classList.toggle("active", t.getAttribute("data-tab") === name);
+    });
+  }
+  document.querySelectorAll(".tab").forEach(function (t) {
+    t.onclick = function () { showTab(t.getAttribute("data-tab")); };
+  });
+
+  document.getElementById("welcomeBtn").onclick = function () { document.getElementById("editBtn").click(); };
+
+  // ---- Keyboard: 1-9 open the first nine sites, 0 the tenth ----
+  // Not while editing, typing in a box, choosing a logo, or with Ctrl/Alt held (those are the browser's own shortcuts).
+  document.addEventListener("keydown", function (e) {
+    if (editing || e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
+    var digit = /^(?:Digit|Numpad)([0-9])$/.exec(e.code); // the key itself, so Shift and the number pad work too
+    if (!digit) return;
+    if (document.getElementById("picker").classList.contains("open")) return;
+    var t = e.target;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    var site = sites[digit[1] === "0" ? 9 : Number(digit[1]) - 1];
+    if (!site) return;
+    e.preventDefault();
+    if (e.shiftKey) window.open(site.url, "_blank", "noopener"); // Shift+number: open in a new tab
+    else location.href = site.url;
+  });
+
+  applyLook();
+  showTab("sites");
+  document.getElementById("editBtn").textContent = "Edit sites"; // the page always opens out of edit mode
+  render(); // (applyLook above has already started the clock and weather)
+</script>
+</body>
+</html>
